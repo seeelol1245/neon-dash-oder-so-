@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>NEON DASH</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b1b;color:#fff;font-family:system-ui,-apple-system,sans-serif;touch-action:manipulation}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}
+h1{margin:0 0 8px;color:#42f5ff;letter-spacing:4px;text-shadow:0 0 18px #00d9ff}
+#hud{display:flex;justify-content:space-between;width:min(94vw,760px);font-weight:700;margin-bottom:8px}
+canvas{width:min(94vw,760px);height:auto;max-height:62vh;border:2px solid #1ddfff;border-radius:12px;background:linear-gradient(#111b3b,#090d20);box-shadow:0 0 24px #00c8ff55;touch-action:none}
+#controls{width:min(94vw,760px);display:flex;gap:10px;margin-top:12px}
+button{border:0;border-radius:12px;padding:14px 18px;font-size:17px;font-weight:800;color:#06101e;background:#42f5ff;box-shadow:0 4px 0 #078baf;flex:1}
+button.secondary{background:#ff4fd8;box-shadow:0 4px 0 #9c2380}
+#hint{opacity:.8;font-size:13px;text-align:center;margin-top:10px}
+#overlay{position:fixed;inset:0;background:#050817dd;display:flex;align-items:center;justify-content:center;padding:20px}
+.panel{width:min(90vw,390px);background:#101a38;border:1px solid #39eaff;border-radius:18px;padding:24px;text-align:center;box-shadow:0 0 35px #00cfff55}
+.panel h2{color:#42f5ff;margin:0 0 8px}.panel p{line-height:1.45}
+#overlay button{width:100%;margin-top:10px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>NEON DASH</h1>
+<div id="hud"><span>LEVEL 1</span><span id="score">0 m</span><span id="best">BEST 0</span></div>
+<canvas id="game" width="760" height="420" aria-label="Spielbereich"></canvas>
+<div id="controls"><button id="jump">SPRINGEN</button><button class="secondary" id="restart">NEU STARTEN</button></div>
+<div id="hint">Tippe auf SPIEL / SPRINGEN oder irgendwo ins Spielfeld, um über Hindernisse zu springen.</div>
+</div>
+<div id="overlay"><div class="panel"><h2>NEON DASH</h2><p>Springe über die Hindernisse und schaffe so viele Meter wie möglich!</p><button id="start">SPIEL STARTEN</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),overlay=document.getElementById('overlay');
+let running=false,dead=false,raf=0,last=0,score=0,speed=5.5,spawn=0,obstacles=[],best=0;
+try{best=Number(localStorage.getItem('neondash_best')||0)}catch(e){}
+bestEl.textContent='BEST '+best;
+const ground=350,player={x:105,y:ground-34,w:34,h:34,vy:0,onGround:true};
+function reset(){score=0;speed=5.5;spawn=45;obstacles=[];player.y=ground-player.h;player.vy=0;player.onGround=true;dead=false;scoreEl.textContent='0 m'}
+function start(){cancelAnimationFrame(raf);reset();overlay.classList.add('hidden');running=true;last=performance.now();raf=requestAnimationFrame(loop)}
+function jump(){if(!running){start();return}if(player.onGround){player.vy=-15.5;player.onGround=false}}
+function end(){running=false;dead=true;best=Math.max(best,Math.floor(score));try{localStorage.setItem('neondash_best',String(best))}catch(e){}bestEl.textContent='BEST '+best;overlay.innerHTML='<div class="panel"><h2>GAME OVER</h2><p>Du hast <b>'+Math.floor(score)+' m</b> geschafft.</p><button id="again">NOCHMAL SPIELEN</button></div>';overlay.classList.remove('hidden');document.getElementById('again').addEventListener('click',start)}
+function loop(t){if(!running)return;const dt=Math.min(2,(t-last)/16.67||1);last=t;update(dt);draw();raf=requestAnimationFrame(loop)}
+function update(dt){
+ score+=speed*.12*dt;speed=Math.min(10,speed+.0008*dt);scoreEl.textContent=Math.floor(score)+' m';
+ player.vy+=.82*dt;player.y+=player.vy*dt;if(player.y+player.h>=ground){player.y=ground-player.h;player.vy=0;player.onGround=true}
+ spawn-=dt;if(spawn<=0){const h=28+Math.random()*30;obstacles.push({x:canvas.width+10,y:ground-h,w:25+Math.random()*12,h});spawn=65+Math.random()*55}
+ obstacles.forEach(o=>o.x-=speed*dt);obstacles=obstacles.filter(o=>o.x+o.w>0);
+ for(const o of obstacles){if(player.x+player.w-6>o.x+4&&player.x+6<o.x+o.w-4&&player.y+player.h-5>o.y+4){end();break}}
+}
+function draw(){
+ ctx.clearRect(0,0,760,420);
+ for(let i=0;i<18;i++){ctx.fillStyle='#18254a';ctx.fillRect((i*53-(score*3)%53),0,1,ground)}
+ ctx.fillStyle='#15234b';ctx.fillRect(0,ground,760,70);ctx.fillStyle='#42f5ff';ctx.fillRect(0,ground,760,4);
+ ctx.shadowBlur=18;ctx.shadowColor='#39efff';ctx.fillStyle='#39efff';ctx.fillRect(player.x,player.y,player.w,player.h);ctx.shadowBlur=0;
+ ctx.fillStyle='#071327';ctx.fillRect(player.x+21,player.y+8,5,5);
+ for(const o of obstacles){ctx.shadowBlur=14;ctx.shadowColor='#ff4fd8';ctx.fillStyle='#ff4fd8';ctx.beginPath();ctx.moveTo(o.x,ground);ctx.lineTo(o.x+o.w/2,ground-o.h);ctx.lineTo(o.x+o.w,ground);ctx.closePath();ctx.fill();ctx.shadowBlur=0}
+ ctx.fillStyle='#fff';ctx.font='14px system-ui';ctx.fillText('GESCHWINDIGKEIT '+Math.round(speed*100)/100,18,28);
+}
+document.getElementById('start').addEventListener('click',start);
+document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+document.getElementById('restart').addEventListener('click',start);
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+document.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();jump()}});
+draw();
+})();
+</script>
+</body></html>
